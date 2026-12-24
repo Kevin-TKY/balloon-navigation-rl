@@ -1,0 +1,37 @@
+__pycache__/
+*.pyc
+*.DS_Store
+*.egg-info/
+figures/
+
+# Assignment handout (keep local)
+PA3.md
+handout.pdf
+
+# Local Python environments and caches
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Editor settings and local agent configuration
+.vscode/
+.idea/
+.agents/
+.codex/
+
+# Local secrets and generated artifacts
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+*.zip
