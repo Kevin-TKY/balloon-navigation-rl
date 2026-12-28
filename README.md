@@ -6,10 +6,10 @@ The balloon can only go **up or down**. Wind carries it sideways across a 6 × 6
 
 Choosing DOWN at ground level keeps the balloon on the ground. The wind carries it east into risky cells on the first two moves. Choosing UP avoids both penalties. The two value iteration policies below agree in 18 of 19 reachable nonterminal states. **The first move alone doubles the trip length.** The totals under the animations are undiscounted.
 
-| Ride the ground wind · 7 steps | Climb first · 14 steps |
+| Ride the ground wind · 7 steps (γ = 0.90) | Climb first · 14 steps (γ = 0.99) |
 | :---: | :---: |
 | ![The balloon rides two eastward gusts along the ground, then climbs](docs/benchmark/vi_traj_gamma0.9.gif) | ![The balloon climbs first and catches another eastward gust on the way down](docs/benchmark/vi_traj_gamma0.99.gif) |
-| γ = 0.90 · 20 − 2 × 5 − 4 × 1 = **+6** | γ = 0.99 · 20 − 13 × 1 = **+7** |
+| 20 − 2 × 5 − 4 × 1 = **+6** | 20 − 13 × 1 = **+7** |
 
 I compared finite-horizon dynamic programming (DP), value iteration (VI) and tabular Q-learning to see how far ahead a planner needs to look and how much exploration a learner needs to recover the same policy.
 
@@ -27,7 +27,7 @@ VI weights the first reward by 1, the second by γ, the third by γ², and so on
 - At **γ = 0.90**, collecting the goal reward seven moves earlier makes the shortcut worthwhile.
 - At **γ = 0.99**, future rewards retain nearly their full value. The detour wins again.
 
-I [calculated the discounted return of each route](discount_sweep.py) directly from its rewards at 200 values of γ, from 0.800 to 0.999 in steps of 0.001. For each value, I also ran VI and followed its greedy policy from the start. **All 200 runs took the route with the higher discounted return**, choosing the shortcut 115 times and the detour 85 times.
+I [calculated the discounted return of each route](discount_sweep.py) directly from its rewards at 200 values of γ, from 0.800 to 0.999 in steps of 0.001. I then ran VI once for each value of γ. **In all 200 runs, VI correctly chose the route with the higher discounted return**, taking the shortcut 115 times and the detour 85 times.
 
 ## Does more exploration help Q-learning find the optimal policy sooner?
 
