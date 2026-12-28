@@ -56,9 +56,15 @@ A 95% agreement threshold requires 19 of 19 matches because 18 of 19 is only 94.
 | Linear decay | 9/10 | 1,154 |
 | Exponential decay | 6/10 | 1,375.5 |
 
-Raising ε from 0.1 to 0.5 reduced the median count by 957 transitions, while late training return fell by 8.98 points. Both decay schedules took the shortcut in all ten final rollouts. The lower success counts for full agreement show how much a single path can miss about the rest of the policy.
+Raising ε from 0.1 to 0.5 reduced the median count by 957 transitions, while late training return fell by 8.98 points. The first full match came sooner at ε = 0.5 for 6 of 10 paired seeds. Counts ranged from 1,166 to 9,842 at ε = 0.1 and from 516 to 5,397 at ε = 0.5. Both decay schedules took the shortcut in all ten final rollouts. The lower success counts for full agreement show how much a single path can miss about the rest of the policy.
 
 ![Fixed and decaying exploration compared over 1,000 training episodes](benchmark/schedules.png)
+
+### Why the first move differs
+
+[The start-state traces](assets/start-values.svg) use seed 0, the first seed in each group. The learner starts with both Q-values at zero. With ε = 0 it breaks the tie in favor of UP. The first reward is −1, so the update with α = 0.5 puts UP at −0.5. DOWN still has a value of zero and becomes the greedy choice for episode 2. The first risky cell costs 5 points, bringing DOWN to −2.5.
+
+The learner tries DOWN at the start again in episodes 7, 13 and 19. Its estimate then stays at −7.404. With ε = 0.1, the estimate for DOWN overtakes UP at the end of episode 208 and remains higher. This is a change at one state. The full-policy metric above compares all 19 states at 25-episode intervals.
 
 ## Learning rate and exploration
 
@@ -107,7 +113,8 @@ assert results("figures/benchmark/summary.json") == results("docs/benchmark/summ
 
 ```bash
 python plot_discount.py
+python plot_start_values.py
 python visualize.py --experiment all --seed 42 --save-dir figures/seed42
 ```
 
-[plot_discount.py](../plot_discount.py) regenerates the README chart from saved paths. [visualize.py](../visualize.py) runs single-seed illustrations and accepts `env`, `dp`, `vi` or `qlearning` to select a subset. Add `--show` for interactive windows. The [full benchmark](../benchmark.py) generates the multi-seed plots.
+[plot_discount.py](../plot_discount.py) regenerates the discount chart from saved paths. [plot_start_values.py](../plot_start_values.py) reruns the two seed-0 training sessions on CPU and records the start-state Q-values after every episode. It writes [start-values.svg](assets/start-values.svg) without modifying the benchmark archive. [visualize.py](../visualize.py) runs single-seed illustrations and accepts `env`, `dp`, `vi` or `qlearning` to select a subset. Add `--show` for interactive windows. The [full benchmark](../benchmark.py) generates the multi-seed plots.
