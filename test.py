@@ -1,18 +1,9 @@
-"""
-Basic tests for DP.py, VI.py, and Qlearning.py.
-
-These tests only check that each TODO function runs and returns outputs
-with the expected shapes/types. They do NOT check that your values are
-correct -- passing them does not mean your implementation is right. Inspect
-the value functions, policies, and learning curves yourself (Section 6).
-
-Run with: python test.py
-"""
+"""Smoke tests for solver interfaces, tensor shapes and data types."""
 
 import torch
 
 from DP import DynamicProgramming
-from MDP import UP, DOWN, build_default_balloon_mdp
+from MDP import build_default_balloon_mdp
 from Qlearning import QLearning
 from VI import ValueIteration
 
@@ -72,7 +63,6 @@ def _check_type(name, x, typ, hint):
         f"{name}: expected output type {typ.__name__}, got {type(x).__name__} "
         f"-- change output into '{typ.__name__}' ({hint})"
     )
-
 
 
 # ---------------------------------------------------------------------------

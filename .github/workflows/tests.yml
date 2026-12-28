@@ -1,0 +1,37 @@
+name: CPU checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e .
+          python -m pip check
+      - name: Check the solvers and the archived routes
+        run: |
+          python test.py
+          python -m unittest discover -v
+          python discount_sweep.py --verify
+          python plot_discount.py
+          git diff --exit-code -- docs/assets/discount.svg
+      - name: Exercise all three solver commands
+        run: |
+          python run.py --method dp --horizon 7
+          python run.py --method vi --discount 0.99
+          python run.py --method qlearning --num-episodes 100 --seed 3

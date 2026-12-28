@@ -1,9 +1,4 @@
-"""
-Infinite-horizon value iteration (Section 4 of the handout).
-
-Student code goes here. Complete the functions marked TODO X.X. Do not
-change function names, argument lists, or return types.
-"""
+"""Synchronous value iteration for discounted Markov decision processes."""
 
 import torch
 
@@ -18,76 +13,32 @@ class ValueIteration:
         self.device = mdp.device
 
     def computeVfromQ(self, Q):
-        """
-        TODO 4.1.1
-        V(s) = max_a Q(s, a)
+        """Return the highest action value in each state."""
 
-        Parameter Q: Tensor of shape (nStates, nActions)
-        Returns: Tensor of shape (nStates,)
-        """
-        # TODO 4.1.1: BEGIN
         return torch.max(Q, dim=1).values
-        # TODO 4.1.1: END
 
     def computeQfromV(self, V):
-        """
-        TODO 4.1.2
-        Q(s, a) = R(s, a) + discount * E_{s' ~ P(.|s,a)}[V(s')]
+        """Compute one discounted backup from the state values."""
 
-        Parameter V: Tensor of shape (nStates,)
-        Returns: Tensor of shape (nStates, nActions)
-        """
-        # TODO 4.1.2: BEGIN
         return self.R + self.discount * torch.matmul(self.P, V)
-        # TODO 4.1.2: END
 
     def extractMaxPifromQ(self, Q):
-        """
-        TODO 4.1.3
-        pi(s) = argmax_a Q(s, a)
+        """Return greedy action indices, breaking ties in favor of UP."""
 
-        Break ties toward the lowest action index (UP=0), as torch.argmax
-        does -- e.g. at the goal state, where both actions have Q = 0.
-
-        Parameter Q: Tensor of shape (nStates, nActions)
-        Returns: LongTensor of shape (nStates,)
-        """
-        # TODO 4.1.3: BEGIN
         return torch.argmax(Q, dim=1)
-        # TODO 4.1.3: END
 
     def valueIterationStep(self, Q):
-        """
-        TODO 4.1.4
-        One Bellman optimality backup:
+        """Apply a synchronous Bellman optimality update to the full Q-table."""
 
-            Q^{k+1}(s, a) = R(s, a) + discount * E_{s'~P(.|s,a)}[max_a' Q^k(s', a')]
-
-        Parameter Q: Q^k, Tensor of shape (nStates, nActions)
-        Returns: Q^{k+1}, Tensor of shape (nStates, nActions)
-        """
-        # TODO 4.1.4: BEGIN
         return self.computeQfromV(self.computeVfromQ(Q))
-        # TODO 4.1.4: END
 
     def valueIteration(self, initialQ, tolerance=0.01, max_iterations=10000):
-        """
-        TODO 4.1.5
-        Repeatedly apply valueIterationStep, starting from initialQ, until
-        ||Q^{k+1} - Q^k||_inf <= tolerance (or max_iterations is reached).
-        Then extract the greedy policy and value function from the final Q.
+        """Return policy, values, update count and final max absolute Q change.
 
-        Parameter initialQ: Tensor of shape (nStates, nActions)
-        Parameter tolerance: float >= 0 (default: 0.01)
-        Parameter max_iterations: safety cap on the number of updates
-
-        Returns: (pi, V, iterId, epsilon)
-          pi: LongTensor of shape (nStates,), the converged greedy policy
-          V: Tensor of shape (nStates,), the converged value function
-          iterId: number of valueIterationStep updates performed
-          epsilon: the final ||Q^{k+1} - Q^k||_inf
+        Stop when the change is at most tolerance or the iteration cap is
+        reached. The caller can inspect the last change to distinguish them.
         """
-        # TODO 4.1.5: BEGIN
+
         Q = initialQ.clone()
         iterId = 0
         epsilon = float("inf")
@@ -101,4 +52,3 @@ class ValueIteration:
         pi = self.extractMaxPifromQ(Q)
         V = self.computeVfromQ(Q)
         return pi, V, iterId, epsilon
-        # TODO 4.1.5: END

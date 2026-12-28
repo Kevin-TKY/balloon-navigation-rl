@@ -1,110 +1,71 @@
-# Balloon Navigation: Planning and Reinforcement Learning
+# Balloon Navigation with Reinforcement Learning
 
-The balloon can only choose **UP** or **DOWN**. Wind controls horizontal motion. To reach the top-right corner of a 6 × 6 grid, should it climb immediately or stay on the ground and ride the wind?
+English · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md)
 
-This CPU-only PyTorch project compares finite-horizon dynamic programming (DP), value iteration (VI), and tabular Q-learning across **seven experiments and 270 training runs**. The two VI policies below differ at just one reachable state: **the start**. That decision doubles the length of the trip.
+A balloon can only move **up or down**. Wind determines how far it drifts sideways. On this 6 × 6 map, two policies agree in 18 of 19 reachable nonterminal states. The one disagreement is at the start, and it **doubles the length of the trip**.
 
-| Start with DOWN · 7 steps | Start with UP · 14 steps |
+| Ride the ground wind · 7 steps | Climb first · 14 steps |
 | :---: | :---: |
-| ![VI at discount 0.9 rides the wind along the ground before climbing](./docs/benchmark/vi_traj_gamma0.9.gif) | ![VI at discount 0.99 climbs first, then descends to catch a second eastbound wind](./docs/benchmark/vi_traj_gamma0.99.gif) |
-| Two risk penalties · **+6** total reward | No risk penalties · **+7** total reward |
+| ![The balloon rides two eastward gusts along the ground, then climbs](docs/benchmark/vi_traj_gamma0.9.gif) | ![The balloon climbs first and catches another eastward gust on the way down](docs/benchmark/vi_traj_gamma0.99.gif) |
+| γ = 0.90 · Two penalties · **+6** total | γ = 0.99 · No penalties · **+7** total |
 
-[Reproduce the results](#reproduce-the-results) · [Experiment data](./docs/benchmark/summary.json) · [Equations and evaluation](./docs/methods.md) · [Notebook](./colab.ipynb)
+I compared finite-horizon dynamic programming (DP), value iteration (VI) and tabular Q-learning to see how far ahead a planner needs to look and how much exploration a learner needs to recover the same policy.
+
+[Explore the notebook](analysis.ipynb) · [Seven experiments](docs/experiments.md) · [Methods](docs/methods.md) · [Run locally](#run-locally)
 
 ## Which route is better?
 
-The balloon starts at `(1, 0)` and aims for `(5, 5)`. Wind acts **after** the vertical move, even at the ground or ceiling. Reaching the goal pays +20. An ordinary step costs 1, but entering a risky ground cell costs 5 instead.
+The balloon starts at (1, 0). Choosing DOWN at ground level leaves its altitude unchanged, so the wind pushes it east. Entering either of the first two risky cells costs 5 points. An ordinary move costs 1, and reaching (5, 5) pays 20.
 
-The shortcut pays two early penalties to collect the goal reward sooner: **20 − 2 × 5 − 4 = 6**. The detour avoids both penalties but takes 13 ordinary steps before reaching the goal: **20 − 13 = 7**.
+With **seven moves** left, DP takes the shortcut. With six moves left at the same starting cell, the goal is out of reach and DP climbs to avoid the penalties. With **15 moves**, it can afford the detour and earns one more point.
 
-| VI discount γ | 7-step discounted return | 14-step discounted return | Chosen route | Full-table updates |
-| ---: | ---: | ---: | :--- | ---: |
-| 0.9 | **−1.657** | −2.374 | Shortcut | 45 |
-| 0.99 | 5.018 | **5.303** | Detour | 460 |
-| 0.999 | 5.899 | **6.819** | Detour | 4,607 |
+VI discounts future rewards instead of imposing a deadline. As the discount factor γ increases, the preferred route **switches twice**.
 
-**Discounting reverses the ranking.** At γ = 0.9, the extra seven steps reduce the present value of the goal reward enough to favor the shortcut. At γ = 0.99 and 0.999, avoiding the penalties matters more.
+![Shortcut return minus detour return crosses zero near 0.8701 and 0.9851](docs/assets/discount.svg)
 
-**Planning time changes the decision, too.** With 1, 3, or 5 moves, DP cannot reach the goal from the start. It climbs to avoid penalties, returning −1, −3, and −5 respectively. With 7 or 9 moves it takes the shortcut. With 15 or 30 moves it takes the detour, and its initial policy matches VI at γ = 0.999 in all 19 reachable non-goal states, up from 15 of 19 at H = 9. [Compare the policies and paths](./docs/benchmark/paths.png).
+- At **γ = 0.80**, the two immediate penalties outweigh the distant goal. The balloon climbs.
+- At **γ = 0.90**, collecting the goal reward seven moves earlier makes the shortcut worthwhile.
+- At **γ = 0.99**, future rewards retain nearly their full value. The detour wins again.
 
-**Why 4,607 updates for a 14-step trip?** VI starts from zero and stops when the largest absolute Q-value change is at most 0.01. The reachable states met this threshold after **15 updates** at all three discounts. The full-table check also includes the leftmost column, which the balloon cannot enter from the start. A balloon placed there would keep paying the step cost forever. [Reproduce the stopping-rule comparison](./docs/methods.md#why-value-iteration-takes-thousands-of-updates).
+I calculated the crossings from the two reward sequences, then ran VI at **200 discounts** from 0.800 to 0.999. Every greedy route matched the higher-return path on that grid. [Inspect the calculation](discount_sweep.py).
 
-## Can Q-learning recover the planner’s policy?
+## Can Q-learning find the shortcut?
 
-VI updates every state–action pair using known transitions and rewards. Q-learning sees only sampled transitions and updates one pair at a time. The benchmark uses VI at **γ = 0.9** as the reference, with **α = 0.5**, **1,000 episodes** and **10 seeds** per exploration strategy.
+Q-learning sees one transition at a time. I compared its greedy policy with VI at γ = 0.90 after 1,000 episodes per seed, using a learning rate of 0.5 and ten seeds per setting.
 
-| Training ε | Final agreement | Mean max Q-error | Greedy steps | Training return, last 100 |
+| Exploration ε | Final agreement | Greedy trip | First full match, median interactions | Late training return |
 | :--- | ---: | ---: | ---: | ---: |
-| 0 | 94.7% | 14.300 | 14 | +7.000 ± 0.000 |
-| 0.1 | **100%** | 2.046 | 7 | +4.835 ± 0.250 |
-| 0.5 | **100%** | 1.023 | 7 | −4.147 ± 1.277 |
-| Linear: 0.5 → 0.01 | 97.4% | 1.110 | 7 | +5.663 ± 0.118 |
-| Exponential: 0.5 → 0.01 | 95.3% | 2.225 | 7 | +5.864 ± 0.066 |
+| 0 | 94.7% | 14 steps | Never | +7.000 |
+| 0.1 | 100% | 7 steps | 2,184.5 | +4.835 |
+| 0.5 | 100% | 7 steps | 1,227.5 | −4.147 |
 
-Training return is the undiscounted sum of rewards while exploring, reported as mean ± sample SD across seeds. Greedy evaluation turns exploration off. Agreement compares actions in 19 reachable non-goal states; Q-error measures the largest absolute difference from VI over reachable state–action pairs.
+**A high agreement score can hide a costly decision.** Without explicit exploration, Q-learning missed only the starting action. Its longer trip earned more undiscounted points but had lower discounted value at γ = 0.90.
 
-- **One missed decision mattered.** With ε = 0, the agent visited 36 of 38 nonterminal state–action pairs. Its only policy disagreement was at the start: it climbed instead of riding the ground wind. All ten seeds produced the same behavior on this deterministic map.
-- **More exploration found the reference policy sooner.** Raising ε from 0.1 to 0.5 reduced the median interaction count at the first observed full match from **2,184.5 to 1,227.5**, but lowered late training return by 8.98 points. Both settings finished with full agreement in all ten runs.
-- **Decay improved late returns over fixed ε = 0.5.** Both schedules took the shortcut in all ten final rollouts. Only 9 of 10 linear and 6 of 10 exponential runs recorded a full policy match at any checkpoint. [Compare all five learning curves](./docs/benchmark/schedules.png).
+**Exploration has a cost during training.** Increasing ε from 0.1 to 0.5 shortened the wait for the first observed match. Random moves also reduced the average undiscounted return over the final 100 episodes. Both policies took seven steps with exploration turned off. [Compare fixed and decaying exploration](docs/experiments.md#exploration-and-learning-speed).
 
-The runner checks every 25 episodes. With 19 evaluated states, 18 matches give 94.7%, so reaching the 95% threshold requires all 19. A first match need not persist.
+## Run locally
 
-![Fixed exploration rates compared by training return, Q-error, policy agreement and coverage across ten seeds](./docs/benchmark/exploration.png)
-
-### Learning rate and exploration
-
-Across the 25 fixed (α, ε) combinations, **α = 0.9, ε = 0.3** matched the numerical VI Q-table on reachable states in all ten runs. At the same ε, lowering α to 0.1 raised mean max Q-error to 1.097. Several heatmap cells round to 0.00; the [unrounded results](./docs/benchmark/summary.json) distinguish them.
-
-![Five-by-five sweep of learning rate and exploration rate, showing average Q-error, agreement and late training return](./docs/benchmark/sensitivity.png)
-
-**Scope.** These results describe one deterministic wind map and one fixed start. The simulator ends unsuccessful episodes after 50 steps with a −20 reward, while the planning model has no timeout. Q-learning does not observe the elapsed time. A matching route therefore does not establish that the entire Q-table has converged.
-
-## Reproduce the results
-
-Use Python 3.10+ with a compatible CPU PyTorch build. The [recorded environment](./docs/benchmark/summary.json) used Python 3.15.0, PyTorch 2.16.0, NumPy 2.5.5 and Matplotlib 3.11.2.
+From the repository root, compare the saved routes using only Python 3.10+ and the standard library.
 
 ```bash
-git clone https://github.com/Kevin-TKY/balloon-navigation-rl.git
-cd balloon-navigation-rl
+python discount_sweep.py
+```
+
+To run the solvers on CPU, create a virtual environment and install the dependencies.
+
+```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python test.py
+python run.py --method dp --horizon 7
+python run.py --method vi --discount 0.99
+python run.py --method qlearning --epsilon 0.1 --seed 0
 ```
 
-On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. The ten sanity checks cover execution, shapes and types, not optimality.
+In Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. Run `python discount_sweep.py --verify` for the 200-point check or `python benchmark.py` for all **270 training runs**. The [reproduction guide](docs/experiments.md#reproduce-the-results) covers outputs, tests and individual experiment groups.
 
-**Inspect a single policy** with [run.py](./run.py):
+## Scope and credit
 
-```bash
-python run.py --method dp --horizon 9 --verbose
-python run.py --method vi --discount 0.9 --tolerance 0.01
-python run.py --method qlearning --discount 0.9 --num-episodes 1000 --alpha 0.5 --epsilon 0.1 --seed 0
-```
+These results describe one deterministic wind map and a fixed starting cell. The simulator ends unsuccessful episodes at step 50 with a −20 reward. The planning model omits this timeout, and the learner cannot observe elapsed time.
 
-**Run the full benchmark** from the repository root with [balloon_steps.py](./balloon_steps.py). Steps 5–7 reuse the fixed-ε runs from step 4.
-
-```bash
-python balloon_steps.py 1      # DP horizons and time-dependent policies
-python balloon_steps.py 2      # VI reward propagation and discount sweep
-python balloon_steps.py 3      # DP vs. VI
-python balloon_steps.py 4      # Fixed exploration, seeds 0–9
-python balloon_steps.py 5      # Interactions to 90% and 95% agreement
-python balloon_steps.py 6      # 5 × 5 learning-rate / exploration grid
-python balloon_steps.py 7      # Linear and exponential decay
-python balloon_steps.py check  # 7 summaries, 270 runs, 270,000 episodes
-```
-
-The 25 fixed settings and two decay schedules each use ten seeds. Raw logs, plots and GIFs go to `figures/portfolio/01` through `07` (Git-ignored). [Selected figures and summaries](./docs/benchmark/) are included here; the combined JSON omits only the per-update VI histories. For custom plots, see the [visualization guide](./docs/methods.md#additional-visualization-options).
-
-## Implementation
-
-| Component | What it does |
-| --- | --- |
-| [MDP.py](./MDP.py) | Wind dynamics, model tensors and a sampling interface |
-| [DP.py](./DP.py) | Vectorized backward induction and time-dependent policies |
-| [VI.py](./VI.py) | Synchronous Bellman updates and a convergence test |
-| [Qlearning.py](./Qlearning.py) | Seeded ε-greedy exploration and in-place temporal-difference updates |
-| [visualize.py](./visualize.py) | Reachability, evaluation metrics, policy plots and trajectory GIFs |
-
-This project builds on an educational gridworld and test harness. The benchmark extends the original single-seed experiments with coverage tracking, interaction counts, a hyperparameter sweep and exploration schedules.
+This project grew out of Cornell CS 4789/5789. The wind environment and initial test harness come from the course. I implemented [DP](DP.py), [VI](VI.py) and [Q-learning](Qlearning.py), and extended the experiments with [multi-seed comparisons](benchmark.py), coverage measurements and a discount sweep.

@@ -1,24 +1,11 @@
-"""
-Visualization utilities for the balloon gridworld (Section 6 of the handout).
-
-Plot the environment, value functions, Q-functions, policies, and Q-learning
-progress. Also provides experiment runners matching the Section 6 checklist.
-
-Examples:
-  python visualize.py --experiment all
-  python visualize.py --experiment dp --save-dir figures
-  python visualize.py --experiment vi
-  python visualize.py --experiment qlearning
-
-Hyperparameters are the DEFAULT_* constants below; edit them to change runs.
-"""
+"""Plot the environment, solver diagnostics and single-seed learning curves."""
 
 from __future__ import annotations
 
 import argparse
 import os
 import time
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -26,12 +13,12 @@ import torch
 from matplotlib.animation import FuncAnimation, PillowWriter
 
 from DP import DynamicProgramming
-from MDP import UP, ACTION_NAMES, build_default_balloon_mdp
+from MDP import ACTION_NAMES, UP, build_default_balloon_mdp
 from Qlearning import QLearning
 from run import seed_everything
 from VI import ValueIteration
 
-# Default experiment settings from Section 6.
+# Single-seed plotting defaults.
 DEFAULT_DP_HORIZONS = (1,3,5,7,9)
 DEFAULT_DP_TIME_HORIZON = 7
 DEFAULT_VI_DISCOUNTS = (0.9, 0.99, 0.999)
@@ -89,7 +76,7 @@ def _mark_terminals(ax, mdp, fontsize: int = 11):
     ax.text(gi, g - 1 - gj, "G", ha="center", va="center", fontsize=fontsize, fontweight="bold", color="royalblue")
 
 
-def plot_environment(mdp, ax=None, title: str = "Balloon environment (wind)", save_path: Optional[str] = None):
+def plot_environment(mdp, ax=None, title: str = "Balloon environment (wind)", save_path: str | None = None):
     """Draw the wind field with S / G markers (Figure 1 orientation)."""
     created = ax is None
     if created:
@@ -123,7 +110,7 @@ def plot_environment(mdp, ax=None, title: str = "Balloon environment (wind)", sa
                     "",
                     xy=(i + 0.28 * w, row),
                     xytext=(i - 0.28 * w, row),
-                    arrowprops=dict(arrowstyle="->", color="steelblue", lw=1.6),
+                    arrowprops={"arrowstyle": "->", "color": "steelblue", "lw": 1.6},
                 )
 
     _mark_terminals(ax, mdp)
@@ -141,11 +128,11 @@ def plot_value_function(
     V,
     ax=None,
     title: str = "Value function",
-    vmin: Optional[float] = None,
-    vmax: Optional[float] = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
     cmap: str = "viridis",
     annotate: bool = True,
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
 ):
     """Heatmap of a length-nStates value vector."""
     created = ax is None
@@ -248,8 +235,8 @@ def save_trajectory_gif(
     save_path: str,
     pi=None,
     background_V=None,
-    actions: Optional[Sequence] = None,
-    rewards: Optional[Sequence] = None,
+    actions: Sequence | None = None,
+    rewards: Sequence | None = None,
     title: str = "Trajectory",
     fps: float = 2.0,
     hold_final_frames: int = 3,
@@ -321,8 +308,8 @@ def plot_policy(
     ax=None,
     title: str = "Policy",
     background_V=None,
-    trajectory: Optional[Sequence] = None,
-    save_path: Optional[str] = None,
+    trajectory: Sequence | None = None,
+    save_path: str | None = None,
 ):
     """Arrow plot of a deterministic policy (UP = ^, DOWN = v)."""
     created = ax is None
@@ -353,7 +340,7 @@ def plot_policy(
             "",
             xy=(i, row - dy),
             xytext=(i, row + dy * 0.15),
-            arrowprops=dict(arrowstyle="->", color="black", lw=1.5),
+            arrowprops={"arrowstyle": "->", "color": "black", "lw": 1.5},
         )
 
     if trajectory is not None:
@@ -382,8 +369,8 @@ def plot_value_and_policy(
     V,
     pi,
     title: str = "",
-    trajectory: Optional[Sequence] = None,
-    save_path: Optional[str] = None,
+    trajectory: Sequence | None = None,
+    save_path: str | None = None,
     show: bool = False,
 ):
     """Side-by-side value heatmap and policy arrows (optional trajectory overlay)."""
@@ -411,7 +398,7 @@ def plot_q_function(
     mdp,
     Q,
     title: str = "Q-function",
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
     show: bool = False,
 ):
     """Side-by-side heatmaps of Q(:, UP) and Q(:, DOWN)."""
@@ -443,8 +430,8 @@ def plot_learning_curve(
     window: int = 25,
     title: str = "Q-learning episode reward",
     ax=None,
-    label: Optional[str] = None,
-    save_path: Optional[str] = None,
+    label: str | None = None,
+    save_path: str | None = None,
     show: bool = False,
 ):
     """Raw (faint) and moving-average episode returns."""
@@ -493,8 +480,8 @@ def plot_metric_curve(
     ylabel: str,
     title: str,
     ax=None,
-    label: Optional[str] = None,
-    save_path: Optional[str] = None,
+    label: str | None = None,
+    save_path: str | None = None,
     show: bool = False,
 ):
     created = ax is None
@@ -560,12 +547,12 @@ def greedy_trajectory(mdp, pi):
         actions.append(a)
         rewards.append(reward)
         states.append(state)
-    
+
     return states, actions, rewards
 
 
 # ---------------------------------------------------------------------------
-# Section 6 experiment runners
+# experiment runners
 # ---------------------------------------------------------------------------
 
 
@@ -576,7 +563,7 @@ def run_dp_horizon_sweep(
     show: bool = False,
 ):
     """
-    Section 6.1: for each H, plot V*_0 and pi*_0.
+    for each H, plot V*_0 and pi*_0.
     Returns list of (horizon, pi, V, V0_initial).
     """
     os.makedirs(save_dir, exist_ok=True)
@@ -632,13 +619,13 @@ def run_dp_horizon_sweep(
 
 def run_dp_time_slices(
     horizon: int = DEFAULT_DP_TIME_HORIZON,
-    times: Optional[Sequence[int]] = None,
+    times: Sequence[int] | None = None,
     device="cpu",
     save_dir: str = "figures",
     show: bool = False,
 ):
     """
-    Section 6.1: for one longer horizon, plot (V*_t, pi*_t) at selected t.
+    for one longer horizon, plot (V*_t, pi*_t) at selected t.
     """
     os.makedirs(save_dir, exist_ok=True)
     mdp = build_default_balloon_mdp(horizon=horizon, device=device)
@@ -686,7 +673,7 @@ def run_vi_propagation(
     show: bool = False,
 ):
     """
-    Section 6.2: visualize successive VI updates (goal information propagating).
+    visualize successive VI updates (goal information propagating).
     Iteration 0 is the initial all-zero Q-table before any Bellman backup.
     """
     os.makedirs(save_dir, exist_ok=True)
@@ -694,7 +681,7 @@ def run_vi_propagation(
     vi = ValueIteration(mdp)
     Q = torch.zeros(mdp.nStates, mdp.nActions, device=mdp.device)
 
-    wanted = set(int(k) for k in snapshot_iters)
+    wanted = {int(k) for k in snapshot_iters}
     snapshots = {}
     if 0 in wanted:
         snapshots[0] = (vi.computeVfromQ(Q).clone(), vi.extractMaxPifromQ(Q).clone())
@@ -750,7 +737,7 @@ def run_vi_discount_sweep(
     show: bool = False,
 ):
     """
-    Section 6.2: VI for multiple γ; record iterations to the same tolerance.
+    VI for multiple γ; record iterations to the same tolerance.
     """
     os.makedirs(save_dir, exist_ok=True)
     results = []
@@ -834,7 +821,7 @@ def _q_star_from_vi(mdp, tolerance: float = DEFAULT_VI_TOLERANCE):
     return Q_star, pi, V, n_iters, eps
 
 
-def _reachable_states(mdp) -> List[int]:
+def _reachable_states(mdp) -> list[int]:
     """States reachable from the fixed initial state under some action sequence."""
     seen = {mdp.initial_state}
     frontier = [mdp.initial_state]
@@ -858,26 +845,15 @@ def train_qlearning_with_metrics(
     log_every: int = DEFAULT_QL_LOG_EVERY,
     seed: int = 0,
 ):
-    """
-    Runs QLearning.qLearning exactly as run.py does (same seeding, same
-    single call), and logs ||Q - Q*_VI||_∞ and greedy-policy agreement vs VI
-    every `log_every` episodes (Section 6.3).
-
-    Logging only observes training: mdp.reset and ql.qLearningUpdate are
-    wrapped to read the Q-table at episode boundaries, and never touch any
-    RNG, so the learned Q and rewards match `python run.py --method qlearning`
-    with the same seed, discount, num_episodes, alpha, and epsilon.
-
-    Metrics are restricted to states reachable from the initial state
-    (Q-learning never updates the rest). The absorbing goal is excluded
-    from policy agreement because both actions are optimal there.
-    """
+    """Log the greedy policy at episode boundaries without consuming randomness."""
+    if log_every < 1:
+        raise ValueError("log_every must be positive")
     seed_everything(seed)
     ql = QLearning(mdp, seed=seed)
     initialQ = torch.zeros(mdp.nStates, mdp.nActions, device=mdp.device)
-    logged_episodes: List[int] = []
-    q_errors: List[float] = []
-    agreements: List[float] = []
+    logged_episodes: list[int] = []
+    q_errors: list[float] = []
+    agreements: list[float] = []
 
     reachable = _reachable_states(mdp)
     reach_idx = torch.tensor(reachable, dtype=torch.long, device=mdp.device)
@@ -891,35 +867,15 @@ def train_qlearning_with_metrics(
         q_errors.append(err)
         agreements.append(agree)
 
-    # The Q-table being trained (qLearning works on its own copy of initialQ).
-    live = {"Q": initialQ}
-    episodes_started = [0]
-    orig_update = ql.qLearningUpdate
-    orig_reset = mdp.reset
-
-    def update_hook(Q, *args, **kwargs):
-        live["Q"] = Q
-        return orig_update(Q, *args, **kwargs)
-
-    def reset_hook():
-        # Reset number k+1 marks the end of episode k.
-        done_eps = episodes_started[0]
-        if done_eps > 0 and done_eps % log_every == 0:
-            _log(done_eps, live["Q"])
-        episodes_started[0] += 1
-        return orig_reset()
+    def observe(episode, table):
+        if episode % log_every == 0 or episode == num_episodes:
+            _log(episode, table)
 
     _log(0, initialQ)
-    ql.qLearningUpdate = update_hook
-    mdp.reset = reset_hook
-    try:
-        Q, pi, episode_rewards = ql.qLearning(
-            initialQ, num_episodes=num_episodes, alpha=alpha, epsilon=epsilon
-        )
-    finally:
-        del ql.qLearningUpdate
-        del mdp.reset
-    _log(num_episodes, Q)
+    Q, pi, episode_rewards = ql.qLearning(
+        initialQ, num_episodes=num_episodes, alpha=alpha,
+        epsilon=epsilon, on_episode=observe
+    )
 
     return {
         "Q": Q,
@@ -945,7 +901,7 @@ def run_qlearning_experiments(
     show: bool = False,
 ):
     """
-    Section 6.3: train Q-learning, plot returns / Q-error / policy agreement,
+    train Q-learning, plot returns / Q-error / policy agreement,
     and compare across exploration rates.
     """
     os.makedirs(save_dir, exist_ok=True)
@@ -1098,8 +1054,9 @@ def run_all_experiments(
     device="cpu",
     show: bool = False,
     ql_episodes: int = DEFAULT_QL_EPISODES,
+    seed: int = 0,
 ):
-    """Run the full Section 6 experiment suite and report wall-clock time."""
+    """Run the full experiment suite and report wall-clock time."""
     os.makedirs(save_dir, exist_ok=True)
     t0 = time.perf_counter()
 
@@ -1111,7 +1068,7 @@ def run_all_experiments(
     plt.close("all")
 
     print("=" * 64)
-    print(" Section 6.1 — Dynamic programming")
+    print(" Dynamic programming")
     print("=" * 64)
     t = time.perf_counter()
     dp_sweep = run_dp_horizon_sweep(device=device, save_dir=save_dir, show=show)
@@ -1119,7 +1076,7 @@ def run_all_experiments(
     print(f"DP experiments wall time: {time.perf_counter() - t:.2f}s")
 
     print("=" * 64)
-    print(" Section 6.2 — Value iteration")
+    print(" Value iteration")
     print("=" * 64)
     t = time.perf_counter()
     vi_prop = run_vi_propagation(device=device, save_dir=save_dir, show=show)
@@ -1127,17 +1084,17 @@ def run_all_experiments(
     print(f"VI experiments wall time: {time.perf_counter() - t:.2f}s")
 
     print("=" * 64)
-    print(" Section 6.3 — Q-learning")
+    print(" Q-learning")
     print("=" * 64)
     t = time.perf_counter()
     ql = run_qlearning_experiments(
-        device=device, save_dir=save_dir, show=show, num_episodes=ql_episodes
+        device=device, save_dir=save_dir, show=show, num_episodes=ql_episodes, seed=seed
     )
     print(f"Q-learning experiments wall time: {time.perf_counter() - t:.2f}s")
 
     total = time.perf_counter() - t0
     print("=" * 64)
-    print(f" All Section 6 experiments finished in {total:.2f}s")
+    print(f" All experiments finished in {total:.2f}s")
     print(f" Figures written under: {save_dir}/")
     print("=" * 64)
     return {
@@ -1156,12 +1113,12 @@ def run_all_experiments(
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="Visualize balloon MDP experiments (Section 6).")
+    parser = argparse.ArgumentParser(description="Visualize balloon MDP experiments.")
     parser.add_argument(
         "--experiment",
         default="all",
         choices=["all", "dp", "vi", "qlearning", "env"],
-        help="Which Section 6 experiment block to run",
+        help="Which experiment block to run",
     )
     parser.add_argument("--save-dir", default="figures")
     parser.add_argument("--show", action="store_true", help="Display figures interactively")
@@ -1171,6 +1128,7 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
+    torch.set_num_threads(1)
     seed_everything(args.seed)
     device = torch.device("cpu")
     print(f"Using device: {device}")
@@ -1197,6 +1155,7 @@ def main():
         )
     else:
         run_all_experiments(
+            seed=args.seed,
             save_dir=args.save_dir,
             device=device,
             show=args.show,

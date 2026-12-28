@@ -1,9 +1,4 @@
-"""
-The balloon navigation gridworld described in Section 2 of the handout.
-
-This file is fully implemented -- you do not need to modify it. DP.py,
-VI.py, and Qlearning.py all consume a `BalloonMDP` instance built here.
-"""
+"""Balloon gridworld with tabular dynamics and a time-limited sampling interface."""
 
 import torch
 
@@ -17,7 +12,7 @@ LEFT, NO_WIND, RIGHT = -1, 0, 1
 
 def release_wind_grid():
     """
-    This is the wind grid we train our policy on. 
+    Return the default wind field indexed by horizontal position and altitude.
     """
 
     rows_top_to_bottom = [
@@ -27,7 +22,7 @@ def release_wind_grid():
         [NO_WIND, NO_WIND, LEFT, NO_WIND, RIGHT, RIGHT],  # j = 2
         [LEFT, NO_WIND, LEFT, RIGHT, NO_WIND, NO_WIND], # j = 1
         [NO_WIND, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT], # j = 0
-    ] 
+    ]
 
     grid_size = len(rows_top_to_bottom)
     wind = torch.zeros((grid_size, grid_size), dtype=torch.long)
@@ -38,7 +33,6 @@ def release_wind_grid():
     return wind
 
 
-
 class BalloonMDP:
     """
     States are encoded as s = i * grid_size + j, where i is the horizontal
@@ -47,18 +41,13 @@ class BalloonMDP:
 
     At every step the balloon first applies its vertical action, then the
     wind at the resulting cell pushes it horizontally; both moves are
-    clipped to stay on the grid (Section 2.3). The goal state is absorbing:
+    clipped to stay on the grid. The goal state is absorbing:
     once reached, both actions self-loop back to the goal with 0 reward, so
-    no further reward can be earned (Section 2.5).
+    no further reward can be earned.
 
-    P and R (used by DP.py/VI.py) describe the un-truncated MDP and are not
-    affected by max_episode_steps. Episode truncation is purely a property
-    of the reset()/step() sampling interface used by Qlearning.py: if a
-    policy (e.g. an under-trained or badly exploring one) hasn't reached the
-    goal within max_episode_steps transitions, step() ends the episode with
-    a large negative timeout_reward instead of letting it run forever. This
-    matters if you redesign the map in a way that makes some states dead
-    ends or the goal hard to reach.
+    The planning tensors model the absorbing goal. The sampling interface
+    additionally ends an unfinished episode after max_episode_steps and
+    replaces the last step reward with timeout_reward.
 
     Attributes:
       P: transition tensor, shape (nStates, nActions, nStates)
@@ -117,7 +106,7 @@ class BalloonMDP:
 
     def _release_state_to_reward(self):
         """
-        This is the state-to-reward mapping we train our policy on.
+        Return the default arrival rewards indexed by position and altitude.
         """
         rows_top_to_bottom = [
             [-1, -1, -1, -1, -1, 20],      # j = 5
@@ -178,7 +167,7 @@ class BalloonMDP:
 
     # ---- single-transition dynamics, used by step() below ----
     def apply_wind_dynamics(self, i, j, a):
-        """Returns (i_next, j_next) for the action-then-wind dynamics of Section 2.3."""
+        """Returns (i_next, j_next) for the action-then-wind dynamics."""
         g = self.grid_size
         di, dj = ACTION_DELTAS[a]
         i_tilde = min(max(i + di, 0), g - 1)
@@ -228,7 +217,7 @@ class BalloonMDP:
 
 def build_default_balloon_mdp(discount=None, horizon=None, device="cpu"):
     """
-    Builds the release-version 6x6 balloon MDP using the custom wind field,
+    Builds the default 6x6 balloon MDP using the custom wind field,
     initial state s(1,0), and goal state s(5,5).
     """
     wind = release_wind_grid()

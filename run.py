@@ -1,14 +1,4 @@
-"""
-Command-line entry point for running DP, VI, or Q-learning on the balloon
-gridworld, once DP.py / VI.py / Qlearning.py are implemented. Prints an
-ASCII rendering of the resulting policy/value function -- useful for a
-quick sanity check before visualize.py / the notebook exist.
-
-Usage:
-  python run.py --method dp --horizon 10
-  python run.py --method vi --discount 0.9 --tolerance 0.01
-  python run.py --method qlearning --discount 0.9 --num-episodes 500 --alpha 0.5 --epsilon 0.1
-"""
+"""Inspect a single DP, value iteration or Q-learning policy on the wind map."""
 
 import argparse
 import random
@@ -21,13 +11,9 @@ from MDP import UP, build_default_balloon_mdp
 from Qlearning import QLearning
 from VI import ValueIteration
 
+
 def seed_everything(seed):
-    """
-    Reset every RNG a Q-learning implementation might draw from. Called right
-    before each Q-learning run here and in visualize.py, so the same settings
-    and seed give identical results in both scripts even if a solution uses
-    the global RNG instead of QLearning.generator.
-    """
+    """Seed the global random generators used by the command-line tools."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -96,7 +82,8 @@ def run_vi(args, mdp):
     pi, V, n_iters, eps = vi.valueIteration(initialQ, tolerance=args.tolerance)
 
     print(f"Value iteration: discount = {args.discount}, tolerance = {args.tolerance}")
-    print(f"Converged after {n_iters} iterations (epsilon = {eps:.2e})")
+    status = "Converged" if eps <= args.tolerance else "Reached iteration limit"
+    print(f"{status} after {n_iters} iterations (epsilon = {eps:.2e})")
     _print_grid("pi* (greedy policy)", _policy_grid(mdp, pi))
     _print_grid("V* (value function)", _value_grid(mdp, V))
     print(f"\nV*(initial state) = {V[mdp.initial_state].item():.2f}")
@@ -106,7 +93,7 @@ def run_qlearning(args, mdp):
     seed_everything(args.seed)
     ql = QLearning(mdp, seed=args.seed)
     initialQ = torch.zeros(mdp.nStates, mdp.nActions, device=mdp.device)
-    Q, pi, episode_rewards = ql.qLearning(
+    _, pi, episode_rewards = ql.qLearning(
         initialQ, num_episodes=args.num_episodes, alpha=args.alpha, epsilon=args.epsilon
     )
 
@@ -116,8 +103,12 @@ def run_qlearning(args, mdp):
     )
     window = min(50, len(episode_rewards))
     if window > 0:
-        print(f"Average reward, first {window} episodes: {sum(episode_rewards[:window]) / window:.2f}")
-        print(f"Average reward, last {window} episodes:  {sum(episode_rewards[-window:]) / window:.2f}")
+        print(
+            f"Average reward, first {window} episodes: {sum(episode_rewards[:window]) / window:.2f}"
+        )
+        print(
+            f"Average reward, last {window} episodes:  {sum(episode_rewards[-window:]) / window:.2f}"
+        )
     _print_grid("learned greedy policy", _policy_grid(mdp, pi))
 
 
@@ -127,7 +118,9 @@ def run_qlearning(args, mdp):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="Run DP / VI / Q-learning on the balloon gridworld.")
+    parser = argparse.ArgumentParser(
+        description="Run DP / VI / Q-learning on the balloon gridworld."
+    )
     parser.add_argument("--method", required=True, choices=["dp", "vi", "qlearning"])
     parser.add_argument("--seed", type=int, default=0)
 
@@ -150,7 +143,20 @@ def build_parser():
 
 
 def main():
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.method == "dp" and args.horizon <= 0:
+        parser.error("--horizon must be positive")
+    if args.method != "dp" and not 0 <= args.discount < 1:
+        parser.error("--discount must be in [0, 1)")
+    if args.method == "vi" and not args.tolerance >= 0:
+        parser.error("--tolerance must be nonnegative")
+    if args.method == "qlearning":
+        if args.num_episodes < 1:
+            parser.error("--num-episodes must be positive")
+        if not (0 <= args.alpha <= 1 and 0 <= args.epsilon <= 1):
+            parser.error("--alpha and --epsilon must be in [0, 1]")
+    torch.set_num_threads(1)
 
     seed_everything(args.seed)
     device = "cpu"
